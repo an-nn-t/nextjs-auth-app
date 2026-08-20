@@ -1,0 +1,63 @@
+// Prisma schema for the token-based (JWT) authentication & authorization app.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  role         Role       @default(USER)
+  status       UserStatus @default(ACTIVE)
+
+  // Server-side login rate limiting.
+  failedLoginAttempts Int       @default(0)
+  lockoutUntil        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions Session[]
+
+  @@map("users")
+}
+
+// A refresh token issued to one device/browser = one "active session"
+// (active session list, per-session logout, remember me).
+model Session {
+  id String @id @default(cuid())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  // SHA-256 hash of the refresh token. The raw token is never persisted,
+  // so a database leak alone cannot be used to impersonate a session.
+  refreshTokenHash String @unique
+
+  userAgent  String?
+  rememberMe Boolean @default(false)
+
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([userId])
+  @@map("sessions")
+}
